@@ -57,6 +57,10 @@ make BOTDRIVE_F421 EXTRA_DEFINES="-DTELEM_ID=1"     # position 1, etc.
 ./build_am32.sh 3
 ```
 
+**Prebuilt, ready to flash:** the four binaries are committed in [`firmware_out/`](firmware_out/) —
+`BOTDRIVE_id0.hex` … `BOTDRIVE_id3.hex`. Flash each to its corresponding ESC, no build needed.
+(If you rebuild instead, the helper script writes `obj/BOTDRIVE_id<N>.hex`.)
+
 Flash each generated `obj/BOTDRIVE_id<N>.hex` to its corresponding ESC. The flight controller
 maps them as `esc_index = uart_instance*4 + id` (one UART per 4‑in‑1 board).
 
