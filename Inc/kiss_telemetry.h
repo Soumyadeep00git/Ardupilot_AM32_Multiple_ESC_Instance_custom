@@ -3,8 +3,16 @@
 #ifndef KISS_TELEMETRY_H_
 #define KISS_TELEMETRY_H_
 
+// Motor identifier stamped into each telemetry frame so a flight controller can
+// tell which of the four ESCs on a shared 4-in-1 telem line sent it. Set per
+// ESC at build time: make BOTDRIVE_F421 EXTRA_DEFINES=-DTELEM_ID=0  (0..3).
+#ifndef TELEM_ID
+#define TELEM_ID 0
+#endif
+
 typedef struct __attribute__((packed))
 {
+    uint8_t id; // motor identifier within the 4-in-1 (TELEM_ID, 0..3)
     int8_t temperature; // temperature in Celcius
     uint8_t voltage_h; // voltage in centivolts
     uint8_t voltage_l;
@@ -16,7 +24,7 @@ typedef struct __attribute__((packed))
     uint8_t erpm_l;
     uint8_t crc;
 }
-kiss_telem_pkt_t; // sizeof(kiss_telem_pkt_t) = 10
+kiss_telem_pkt_t; // sizeof(kiss_telem_pkt_t) = 11 (1 id + 9 payload + 1 crc)
 
 extern uint8_t aTxBuffer[49] __attribute__((aligned(4)));
 

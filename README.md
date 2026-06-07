@@ -1,103 +1,76 @@
-# AM32-MultiRotor-ESC-firmware
-Firmware for ARM based speed controllers
-<p align="left">
-  <a href="/LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-brightgreen" alt="GitHub license" /></a>
-</p>
+# AM32 — custom fork with 4‑in‑1 shared‑line motor ID telemetry
 
-The AM32 firmware is designed for STM32 ARM processors to control a brushless motor (BLDC).
-The firmware is intended to be safe and fast with smooth fast startups and linear throttle. It is meant for use with multiple vehicle types and a flight controller. The firmware can also be built with support for crawlers. For crawler usage please read this wiki page [Crawler Hardware](https://github.com/AlkaMotors/AM32-MultiRotor-ESC-firmware/wiki/Crawler-Hardware-and-AM32)
+This is a **fork of [AM32](https://github.com/am32-firmware/AM32)** ESC firmware (target
+**`BOTDRIVE_F421`**). It adds **one feature**: a motor‑identifier byte stamped into every
+KISS telemetry frame, so four ESCs sharing a single 4‑in‑1 telemetry wire can each be
+identified by the flight controller.
 
-## Features
+> Upstream project + its original README: <https://github.com/am32-firmware/AM32>
+> (preserved here as [`README_AM32_upstream.md`](README_AM32_upstream.md)).
+> This fork inherits AM32's license (see [`LICENSE`](LICENSE)).
 
-AM32 has the following features:
+**This is the ESC‑side half of a two‑part system.** The flight‑controller side that *reads*
+these frames is the custom ArduPilot fork (`SERIALx_PROTOCOL = 51`, the `AP_ESC_Telem_4in1`
+driver): <https://github.com/Soumyadeep00git/Ardupilot_AM32_Multiple_ESC_Instance_custom>
+Neither half works without the other.
 
-- Firmware upgradable via betaflight passthrough, single wire serial or arduino
-- Servo PWM, Dshot(300, 600) motor protocol support
-- Bi-directional Dshot
-- KISS standard ESC telemetry
-- Variable PWM frequency
-- Sinusoidal startup mode, which is designed to get larger motors up to speed
-## Build instructions
-Download and install Keil community edition. Open the Keil project for the mcu you want in the "Keil projects" folder. Install any mcu packs if prompted. 
-Select the build target from the drop down box and build project 
+---
 
-## Firmware Release & Configuration Tool
+## What we changed (vs. stock AM32)
 
-The latest release of the firmware can be found [here](https://am32.ca/downloads).
+Stock AM32 sends a **10‑byte** KISS telemetry frame with **no identity** — fine for a single
+ESC on its own wire, because the FC knows who it polled. On a 4‑in‑1 with all four ESCs sharing
+one telem line, the FC can't tell the frames apart. So we add an explicit id:
 
-The primary configurator is the [AM32 Configurator](https://am32.ca)
-which supports web browser based configuration and firmware update.
+| File | Change |
+|---|---|
+| `Inc/kiss_telemetry.h` | add `uint8_t id` as the **first** field of `kiss_telem_pkt_t` (frame 10 → **11** bytes); add the `TELEM_ID` build‑time define (0..3, default 0) |
+| `Src/kiss_telemetry.c` | stamp `telem_pkt->id = TELEM_ID` into every frame |
+| `Src/main.c` | send `sizeof(kiss_telem_pkt_t)` (=11) instead of the hardcoded `10` |
+| `Makefile` | add `CFLAGS_COMMON += $(EXTRA_DEFINES)` so `TELEM_ID` can be set on the build command line |
 
-You can also use a desktop configurator which you can download from here:
+Resulting 11‑byte frame (big‑endian multibyte, CRC8 poly `0x07` over bytes 0..9):
 
-[WINDOWS](https://drive.google.com/file/d/16kaPek9umz7fQFunzBeW4pp2LgT6_E5o/view?usp=drive_link)
-[LINUX](https://drive.google.com/file/d/1QtSKwp3RT6sncPADsPkmdasGqNIk68HH/view?usp=sharing)
+```
+[0] id (0..3)   [1] temp °C   [2-3] voltage cV   [4-5] current cA
+[6-7] mAh       [8-9] eRPM/100                    [10] CRC8
+```
 
-Alternately you can use the [Online-ESC Configurator](https://esc-configurator.com/) to flash or change settings with any web browser that supports web serial.
+Total custom delta: **4 files, 14 insertions, 2 deletions.** Everything else is unmodified AM32.
 
+---
 
+## Building — one flash per ESC, each with a different ID
 
-## Hardware
-AM32 currently has support for STSPIN32F0, STM32F051, STM32G071, GD32E230, AT32F415 and AT32F421.
-The CKS32F051 is not recommended due to too many random issues.
-Target compatibility List can be found [here](https://github.com/am32-firmware/AM32/blob/main/Inc/targets.h)
+Each ESC on a 4‑in‑1 must be flashed with its **own** `TELEM_ID` so the FC can tell them apart.
+Uses AM32's pinned GCC 10.3.1 toolchain (`make arm_sdk_install` fetches it).
 
+```bash
+# manual: build one ESC's firmware with id N (0..3)
+make BOTDRIVE_F421 EXTRA_DEFINES="-DTELEM_ID=0"     # -> the ESC in position 0
+make BOTDRIVE_F421 EXTRA_DEFINES="-DTELEM_ID=1"     # position 1, etc.
 
-## Installation & Bootloader
+# helper script (builds id N, saves obj/BOTDRIVE_id<N>.hex):
+./build_am32.sh 0
+./build_am32.sh 1
+./build_am32.sh 2
+./build_am32.sh 3
+```
 
-To use AM32 firmware on a blank ESC, a bootloader must first be installed using an ST-LINK, GD-LINK , CMIS-DAP or AT-LINK.  THe bootloader will be dependant on the MCU used ont he esc . Choose the bootloader that matches the MCU type and signal input pin of the ESC.
-The compatibility chart has the bootloader pinouts listed.
-Current bootloaders can be found [here](https://github.com/am32-firmware/AM32-bootloader).
+Flash each generated `obj/BOTDRIVE_id<N>.hex` to its corresponding ESC. The flight controller
+maps them as `esc_index = uart_instance*4 + id` (one UART per 4‑in‑1 board).
 
-After the bootloader has been installed the main firmware from can be installed either with the configuration tools and a Betaflight flight controller or a direct connection with a usb serial adapter modified for one wire.
+---
 
-To update an existing AM32 bootloader an update tool can be found [here](https://github.com/am32-firmware/AM32-unlocker).
+## What you lose / trade‑offs
 
-## Support and Developers Channel
-There are two ways you can get support or participate in improving am32.
-We have a discord server here:
-
-https://discord.gg/h7ddYMmEVV
-
-Etiquette: Please wait around long enough for a reply - sometimes people are out flying, asleep or at work and can't answer immediately. 
-
-If you wish to support the project please join the Patreon.
-
-https://www.patreon.com/user?u=44228479
-
-
-## Sponsors
-The AM32 project would not have made this far without help from the following sponsors:
-
-Holmes Hobbies - https://holmeshobbies.com/ - The project would not be where it is today without the support of HH. Check out the Crawlmaster V2 for the best am32 experience!
-
-Repeat Robotics - https://repeat-robotics.com/ - Bringing Am32 esc's to the fighting robot community!
-
-Quaternium - https://www.quaternium.com/ - Firmware development support and hardware donations
-
-Airbot - Many hardware donations
-
-NeutronRC - For hardware, am32 promotion and schematics 
-
-Aikon - Hardware donations and schematics\
-Skystars  - For hardware and taking a chance on the first commercial am32 esc's\
-Diatone - Hardware donations\
-T-motor - Motor and Hardware donations\
-HLGRC  - Hardaware donations
-
-
-## Contributors
-A big thanks to all those who contributed time, advice and code to the AM32 project.\
-Un!t\
-Hugo Chiang (Dusking)\
-Micheal Keller (Mikeller)\
-ColinNiu\
-Jacob Walser
-
-And for feedback from pilots and drivers:\
-Jye Smith\
-Markus Gritsch\
-Voodoobrew
-
-(and many more)
-
+- **Non‑standard frame.** The 11‑byte id‑stamped frame is **not** what stock AM32/BLHeli
+  telemetry readers expect (they read 10 bytes). Standard ESC‑telem consumers (e.g. ArduPilot
+  `SERIALx_PROTOCOL = 16` / BLHeli) will **mis‑parse** it. This firmware only works with the
+  matching protocol‑51 driver in the paired ArduPilot fork.
+- **Per‑ESC build.** You can't flash the same binary to all four ESCs — each needs its own
+  `TELEM_ID`. Four builds, four flashes per 4‑in‑1.
+- **Tied to `BOTDRIVE_F421`.** Other AM32 targets would need the same edits applied; only this
+  target is set up here.
+- **Not maintained against upstream AM32.** Pinned to a specific commit; rebasing onto newer
+  AM32 means re‑applying the 4‑file change.

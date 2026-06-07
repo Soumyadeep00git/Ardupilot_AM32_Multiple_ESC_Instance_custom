@@ -2071,7 +2071,7 @@ if(zero_crosses < 5){
 #ifdef USE_SERIAL_TELEMETRY
             makeTelemPackage((int8_t)degrees_celsius, battery_voltage, actual_current,
                 (uint16_t)(consumed_current >> 16), e_rpm);
-            send_telem_DMA(10);
+            send_telem_DMA(sizeof(kiss_telem_pkt_t)); // 11: id + 9 payload + crc
             send_telemetry = 0;
 #endif
         } else if(send_esc_info_flag ) {

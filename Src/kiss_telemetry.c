@@ -10,6 +10,8 @@ void makeTelemPackage(int8_t temp, uint16_t voltage, uint16_t current, uint16_t 
 {
     kiss_telem_pkt_t* telem_pkt = (kiss_telem_pkt_t*)aTxBuffer;
 
+    telem_pkt->id = TELEM_ID; // motor identifier for the shared 4-in-1 telem line
+
     telem_pkt->temperature = temp; // temperature in Celcius
 
     // voltage in centivolts
