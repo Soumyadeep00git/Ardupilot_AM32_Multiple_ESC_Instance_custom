@@ -226,10 +226,10 @@ AOPT =
 TOPT = -mthumb -DTHUMB
 
 # Define C warning options here
-CWARN = -Wall -Wextra -Wundef -Wstrict-prototypes -Werror
+CWARN = -Wall -Wextra -Wundef -Wstrict-prototypes -Werror -Wno-error=address
 
 # Define C++ warning options here
-CPPWARN = -Wall -Wextra -Wundef -Werror
+CPPWARN = -Wall -Wextra -Wundef -Werror -Wno-error=address
 
 #
 # Compiler settings

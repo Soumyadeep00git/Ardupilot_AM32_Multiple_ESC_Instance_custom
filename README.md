@@ -1,162 +1,104 @@
-# ArduPilot Project
+# ArduPilot — custom fork with AM32 4‑in‑1 ESC telemetry
 
-[![Discord](https://img.shields.io/discord/674039678562861068.svg)](https://ardupilot.org/discord)
+This is a **fork of [ArduPilot](https://github.com/ArduPilot/ardupilot)** (branch `master`).
+It is the stock firmware **plus one added feature**: a serial telemetry driver that reads
+**AM32 "4‑in‑1" ESCs** which stream a custom, self‑labeled telemetry frame.
 
-[![Test Copter](https://github.com/ArduPilot/ardupilot/workflows/test%20copter/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_copter.yml) [![Test Plane](https://github.com/ArduPilot/ardupilot/workflows/test%20plane/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_plane.yml) [![Test Rover](https://github.com/ArduPilot/ardupilot/workflows/test%20rover/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_rover.yml) [![Test Sub](https://github.com/ArduPilot/ardupilot/workflows/test%20sub/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_sub.yml) [![Test Tracker](https://github.com/ArduPilot/ardupilot/workflows/test%20tracker/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_tracker.yml)
+> Upstream project and its original README: <https://github.com/ArduPilot/ardupilot>
+> (preserved here as [`README_ArduPilot_upstream.md`](README_ArduPilot_upstream.md)).
+> ArduPilot is licensed **GPLv3**; this fork inherits that license.
 
-[![Test AP_Periph](https://github.com/ArduPilot/ardupilot/workflows/test%20ap_periph/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_sitl_periph.yml) [![Test Chibios](https://github.com/ArduPilot/ardupilot/workflows/test%20chibios/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_chibios.yml) [![Test Linux SBC](https://github.com/ArduPilot/ardupilot/workflows/test%20Linux%20SBC/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_linux_sbc.yml) [![Test Replay](https://github.com/ArduPilot/ardupilot/workflows/test%20replay/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_replay.yml)
+---
 
-[![Test Unit Tests](https://github.com/ArduPilot/ardupilot/workflows/test%20unit%20tests%20and%20sitl%20building/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_unit_tests.yml)[![test size](https://github.com/ArduPilot/ardupilot/actions/workflows/test_size.yml/badge.svg)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_size.yml)
+## 1. Which parameter file to load
 
-[![Test Environment Setup](https://github.com/ArduPilot/ardupilot/actions/workflows/test_environment.yml/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_environment.yml)
+Two HITL parameter files are provided in [`custom/`](custom/). **They are not interchangeable —
+the right one depends on which firmware is flashed.**
 
-[![Cygwin Build](https://github.com/ArduPilot/ardupilot/actions/workflows/cygwin_build.yml/badge.svg)](https://github.com/ArduPilot/ardupilot/actions/workflows/cygwin_build.yml) [![Macos Build](https://github.com/ArduPilot/ardupilot/actions/workflows/macos_build.yml/badge.svg)](https://github.com/ArduPilot/ardupilot/actions/workflows/macos_build.yml)
+| You flashed… | Load this file | ESC telemetry on serials | GCS telem radio goes to |
+|---|---|---|---|
+| **This custom fork** | [`custom/MP_param_HITL_custom.param`](custom/MP_param_HITL_custom.param) | `SERIAL1/2/4 = 51` → motors 1‑3 / 5‑7 / 9‑11 | **GPS1 port (SERIAL3)** |
+| **Stock ArduPlane** (what Mission Planner flashes) | [`custom/MP_param_HITL_stock.param`](custom/MP_param_HITL_stock.param) | none (protocol 51 doesn't exist on stock) | **TELEM1 (SERIAL1)** |
 
-[![Coverity Scan Build Status](https://scan.coverity.com/projects/5331/badge.svg)](https://scan.coverity.com/projects/ardupilot-ardupilot)
+Each file carries a header banner identifying its firmware and where the telemetry radio plugs in.
+Load in Mission Planner via **Full Parameter List → Load from file → Write Params**, then power‑cycle.
 
-[![Test Coverage](https://github.com/ArduPilot/ardupilot/actions/workflows/test_coverage.yml/badge.svg?branch=master)](https://github.com/ArduPilot/ardupilot/actions/workflows/test_coverage.yml)
+---
 
-[![Autotest Status](https://autotest.ardupilot.org/autotest-badge.svg)](https://autotest.ardupilot.org/)
+## 2. What we generalized (the actual change)
 
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/10598/badge)](https://www.bestpractices.dev/projects/10598)
+Stock ArduPilot's ESC telemetry (`SERIALx_PROTOCOL = 16`, handled by `AP_BLHeli`) assumes a
+**DShot request‑reply** model: it polls **one** motor per DShot frame, reads **one** fixed
+**10‑byte** reply on a **single** telemetry UART, and figures out which motor it came from by
+remembering *which motor it just polled* (identity by timing). It only even opens the port if
+DShot motors are configured (`num_motors > 0`).
 
-ArduPilot is the most advanced, full-featured, and reliable open source autopilot software available.
-It has been under development since 2010 by a diverse team of professional engineers, computer scientists, and community contributors.
-Our autopilot software is capable of controlling almost any vehicle system imaginable, from conventional airplanes, quad planes, multi-rotors, and helicopters to rovers, boats, balance bots, and even submarines.
-It is continually being expanded to provide support for new emerging vehicle types.
+Our 4‑in‑1 ESCs don't fit that model. They run a custom AM32 build that **continuously streams**
+all four motors' telemetry on one wire, round‑robined, with a **motor‑id byte stamped into every
+frame** — so identity is *read*, not inferred. This fork generalizes ESC telemetry to that wire:
 
-## The ArduPilot project is made up of
+- **New protocol** `SerialProtocol_ESCTelemetry4in1 = 51`.
+- **New backend** `AP_ESC_Telem_4in1` that:
+  - claims **every** serial port set to `51` (instances 0,1,2… → motors 1‑3, 5‑7, 9‑11…),
+    independent of DShot, motor masks, or arming — it just opens the UART and reads;
+  - parses **11‑byte** frames `[id, temp, V(2), A(2), mAh(2), eRPM/100(2), CRC8]`
+    (CRC8 poly `0x07`), with **byte‑slide re‑sync** so it locks onto a continuous stream;
+  - maps `esc_index = uart_instance*4 + id` and publishes through the standard
+    `AP_ESC_Telem` path, so the data shows up in Mission Planner like any ESC telemetry.
 
-- ArduCopter: [code](https://github.com/ArduPilot/ardupilot/tree/master/ArduCopter), [wiki](https://ardupilot.org/copter/index.html)
+**Files changed vs. stock** (the entire delta — ~40 lines + the driver):
 
-- ArduPlane: [code](https://github.com/ArduPilot/ardupilot/tree/master/ArduPlane), [wiki](https://ardupilot.org/plane/index.html)
+| File | What |
+|---|---|
+| `libraries/AP_SerialManager/AP_SerialManager.h` | enum `SerialProtocol_ESCTelemetry4in1 = 51` |
+| `libraries/AP_SerialManager/AP_SerialManager.cpp` | `init()` case: open the port @115200, RX‑only, flow control off |
+| `libraries/AP_ESC_Telem/AP_ESC_Telem_4in1.{h,cpp}` | **new** — the driver (drain → frame → CRC → publish) |
+| `libraries/AP_ESC_Telem/AP_ESC_Telem_config.h` | `AP_ESC_TELEM_4IN1_ENABLED` feature gate |
+| `libraries/AP_ESC_Telem/AP_ESC_Telem.{h,cpp}` | `_backend_4in1` member + per‑loop `update()` hook |
+| `libraries/AP_OSD/AP_OSD_ParamSetting.cpp` | adds the `"ESC_TLM4"` label so the protocol‑count `static_assert` still passes |
+| `libraries/AP_HAL_ChibiOS/hwdef/common/chibios_board.mk` | build fix (see §4) |
 
-- Rover: [code](https://github.com/ArduPilot/ardupilot/tree/master/Rover), [wiki](https://ardupilot.org/rover/index.html)
+See the full diff with `git diff master`.
 
-- ArduSub : [code](https://github.com/ArduPilot/ardupilot/tree/master/ArduSub), [wiki](http://ardusub.com/)
+---
 
-- Antenna Tracker : [code](https://github.com/ArduPilot/ardupilot/tree/master/AntennaTracker), [wiki](https://ardupilot.org/antennatracker/index.html)
+## 3. What you lose / trade‑offs (read before flashing stock)
 
-## User Support & Discussion Forums
+- **The ESC telemetry only exists in this fork.** If you flash **stock ArduPlane**, you lose all
+  per‑motor RPM / voltage / current / temperature from these 4‑in‑1 ESCs. There is no stock path
+  that reads this wire — `SERIALx_PROTOCOL = 16` is DShot‑polled, single‑UART, 10‑byte, and cannot
+  decode our continuous 11‑byte id‑stamped stream.
+- **Protocol 51 is dead on stock.** On stock firmware `51` is just `NumProtocols` (a non‑value), so
+  ports set to `51` go silent. **You must switch param files** when you switch firmware (see §1) —
+  using `MP_param_HITL_custom.param` on stock leaves SERIAL1/2/4 doing nothing.
+- **The GCS telemetry port moves.** On this fork, TELEM1/TELEM2 carry ESC telemetry, so the GCS
+  radio lives on the **GPS1 port (SERIAL3)**. On stock it's the conventional **TELEM1**.
+- **ESC‑firmware dependency.** This driver expects the **custom AM32 build that stamps the motor‑id
+  byte**. Off‑the‑shelf AM32/BLHeli ESCs produce the standard 10‑byte KISS frame and will **not**
+  be decoded by protocol 51 (use stock's protocol 16 / DShot path for those).
+- **Not maintained against upstream.** This is pinned to a specific `master` commit. Rebasing onto a
+  newer ArduPilot may require re‑applying the enum/`static_assert`/init‑case edits.
 
-- Support Forum: <https://discuss.ardupilot.org/>
+---
 
-- Community Site: <https://ardupilot.org>
+## 4. Building
 
-## Developer Information
+Standard ArduPilot build. For **CubeOrange+ (BRD_TYPE=3)** / **Pixhawk6X (v6x)**:
 
-- Github repository: <https://github.com/ArduPilot/ardupilot>
+```bash
+./waf configure --board Pixhawk6X      # or CubeOrangePlus
+./waf plane
+```
 
-- Main developer wiki: <https://ardupilot.org/dev/>
+**v6x build caveat:** GCC‑14 flags an `-Werror=address` warning in the Ethernet driver.
+`libraries/AP_HAL_ChibiOS/hwdef/common/chibios_board.mk` is patched with
+`-Wno-error=address` to let the v6x board build. Helper scripts `build_v6x.sh` / `build_fix.sh`
+capture the exact invocation used.
 
-- Developer discussion: <https://discuss.ardupilot.org>
+---
 
-- Developer chat: <https://discord.com/channels/ardupilot>
+## 5. Provenance
 
-## Top Contributors
-
-- [Flight code contributors](https://github.com/ArduPilot/ardupilot/graphs/contributors)
-- [Wiki contributors](https://github.com/ArduPilot/ardupilot_wiki/graphs/contributors)
-- [Most active support forum users](https://discuss.ardupilot.org/u?order=post_count&period=quarterly)
-- [Partners who contribute financially](https://ardupilot.org/about/Partners)
-
-## How To Get Involved
-
-- The ArduPilot project is open source and we encourage participation and code contributions: [guidelines for contributors to the ardupilot codebase](https://ardupilot.org/dev/docs/contributing.html)
-
-- We have an active group of Beta Testers to help us improve our code: [release procedures](https://ardupilot.org/dev/docs/release-procedures.html)
-
-- Desired Enhancements and Bugs can be posted to the [issues list](https://github.com/ArduPilot/ardupilot/issues).
-
-- Help other users with log analysis in the [support forums](https://discuss.ardupilot.org/)
-
-- Improve the wiki and chat with other [wiki editors on Discord #documentation](https://discord.com/channels/ardupilot)
-
-- Contact the developers on one of the [communication channels](https://ardupilot.org/copter/docs/common-contact-us.html)
-
-## License
-
-The ArduPilot project is licensed under the GNU General Public
-License, version 3.
-
-- [Overview of license](https://ardupilot.org/dev/docs/license-gplv3.html)
-
-- [Full Text](https://github.com/ArduPilot/ardupilot/blob/master/COPYING.txt)
-
-## Maintainers
-
-ArduPilot is comprised of several parts, vehicles and boards. The list below
-contains the people that regularly contribute to the project and are responsible
-for reviewing patches on their specific area.
-
-- [Andrew Tridgell](https://github.com/tridge):
-  - ***Vehicle***: Plane, AntennaTracker
-  - ***Board***: Pixhawk, Pixhawk2, PixRacer
-- [Francisco Ferreira](https://github.com/oxinarf):
-  - ***Bug Master***
-- [Grant Morphett](https://github.com/gmorph):
-  - ***Vehicle***: Rover
-- [Willian Galvani](https://github.com/williangalvani):
-  - ***Vehicle***: Sub
-  - ***Board***: Navigator
-- [Michael du Breuil](https://github.com/WickedShell):
-  - ***Subsystem***: Batteries
-  - ***Subsystem***: GPS
-  - ***Subsystem***: Scripting
-- [Peter Barker](https://github.com/peterbarker):
-  - ***Subsystem***: DataFlash, Tools
-- [Randy Mackay](https://github.com/rmackay9):
-  - ***Vehicle***: Copter, Rover, AntennaTracker
-- [Siddharth Purohit](https://github.com/bugobliterator):
-  - ***Subsystem***: CAN, Compass
-  - ***Board***: Cube*
-- [Tom Pittenger](https://github.com/magicrub):
-  - ***Vehicle***: Plane
-- [Bill Geyer](https://github.com/bnsgeyer):
-  - ***Vehicle***: TradHeli
-- [Emile Castelnuovo](https://github.com/emilecastelnuovo):
-  - ***Board***: VRBrain
-- [Georgii Staroselskii](https://github.com/staroselskii):
-  - ***Board***: NavIO
-- [Gustavo José de Sousa](https://github.com/guludo):
-  - ***Subsystem***: Build system
-- [Julien Beraud](https://github.com/jberaud):
-  - ***Board***: Bebop & Bebop 2
-- [Leonard Hall](https://github.com/lthall):
-  - ***Subsystem***: Copter attitude control and navigation
-- [Matt Lawrence](https://github.com/Pedals2Paddles):
-  - ***Vehicle***: 3DR Solo & Solo based vehicles
-- [Matthias Badaire](https://github.com/badzz):
-  - ***Subsystem***: FRSky
-- [Mirko Denecke](https://github.com/mirkix):
-  - ***Board***: BBBmini, BeagleBone Blue, PocketPilot
-- [Paul Riseborough](https://github.com/priseborough):
-  - ***Subsystem***: AP_NavEKF2
-  - ***Subsystem***: AP_NavEKF3
-- [Víctor Mayoral Vilches](https://github.com/vmayoral):
-  - ***Board***: PXF, Erle-Brain 2, PXFmini
-- [Amilcar Lucas](https://github.com/amilcarlucas):
-  - ***Subsystem***: Marvelmind
-- [Samuel Tabor](https://github.com/samuelctabor):
-  - ***Subsystem***: Soaring/Gliding
-- [Henry Wurzburg](https://github.com/Hwurzburg):
-  - ***Subsystem***: OSD
-  - ***Site***: Wiki
-- [Peter Hall](https://github.com/IamPete1):
-  - ***Vehicle***: Tailsitters
-  - ***Vehicle***: Sailboat
-  - ***Subsystem***: Scripting
-- [Andy Piper](https://github.com/andyp1per):
-  - ***Subsystem***: Crossfire
-  - ***Subsystem***: ESC
-  - ***Subsystem***: OSD
-  - ***Subsystem***: SmartAudio
-- [Alessandro Apostoli](https://github.com/yaapu):
-  - ***Subsystem***: Telemetry
-  - ***Subsystem***: OSD
-- [Rishabh Singh](https://github.com/rishabsingh3003):
-  - ***Subsystem***: Avoidance/Proximity
-- [David Bussenschutt](https://github.com/davidbuzz):
-  - ***Subsystem***: ESP32,AP_HAL_ESP32
-- [Charles Villard](https://github.com/Silvanosky):
-  - ***Subsystem***: ESP32,AP_HAL_ESP32
+Forked from ArduPilot `master`. The only firmware‑logic addition is the protocol‑51 ESC‑telemetry
+driver described in §2; everything else is unmodified upstream ArduPilot. Build‑enabling edits
+(the `chibios_board.mk` warning suppression) do not change flight behaviour.
