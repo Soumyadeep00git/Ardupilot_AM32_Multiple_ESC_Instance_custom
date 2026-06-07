@@ -86,7 +86,8 @@ public:
         // Reserving Serial Protocol 47 for SerialProtocol_IQ
         SerialProtocol_PPP = 48,
         SerialProtocol_IBUS_Telem = 49,                // i-BUS telemetry data, ie via sensor port of FS-iA6B
-        SerialProtocol_IOMCU = 50,                     // IOMCU 
+        SerialProtocol_IOMCU = 50,                     // IOMCU
+        SerialProtocol_ESCTelemetry4in1 = 51,          // AM32/KISS telemetry from 4-in-1 ESCs (one UART per 4-in-1, 4 motors round-robined)
         SerialProtocol_NumProtocols                    // must be the last value
     };
 

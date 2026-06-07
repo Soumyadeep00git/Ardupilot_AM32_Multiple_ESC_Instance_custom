@@ -670,6 +670,16 @@ uint16_t AP_ESC_Telem::merge_edt2_stress(uint16_t old_stress, uint16_t new_stres
 
 void AP_ESC_Telem::update()
 {
+#if AP_ESC_TELEM_4IN1_ENABLED
+    // Construct on first use - safe now that _singleton is set (see header).
+    if (_backend_4in1 == nullptr) {
+        _backend_4in1 = NEW_NOTHROW AP_ESC_Telem_4in1();
+    }
+    if (_backend_4in1 != nullptr) {
+        _backend_4in1->update();
+    }
+#endif
+
 #if HAL_LOGGING_ENABLED
     AP_Logger *logger = AP_Logger::get_singleton();
     const uint64_t now_us64 = AP_HAL::micros64();

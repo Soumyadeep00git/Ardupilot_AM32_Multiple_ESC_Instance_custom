@@ -4,6 +4,7 @@
 #include <AP_Param/AP_Param.h>
 #include <SRV_Channel/SRV_Channel_config.h>
 #include "AP_ESC_Telem_Backend.h"
+#include "AP_ESC_Telem_4in1.h"
 
 #if HAL_WITH_ESC_TELEM
 
@@ -161,6 +162,15 @@ private:
     bool _have_data;
 
     AP_Int8 mavlink_offset;
+
+#if AP_ESC_TELEM_4IN1_ENABLED
+    // Allocated lazily on the first update() rather than held as a member:
+    // the backend base ctor reads AP_ESC_Telem::_singleton and panics if it is
+    // null, but _singleton is only set in this class's ctor *body* - which runs
+    // after member subobjects are constructed. Deferring construction until
+    // update() guarantees the singleton exists first.
+    AP_ESC_Telem_4in1 *_backend_4in1 = nullptr;
+#endif
 
     static AP_ESC_Telem *_singleton;
 };
