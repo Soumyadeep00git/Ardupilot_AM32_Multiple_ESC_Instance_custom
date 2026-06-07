@@ -61,8 +61,48 @@ make BOTDRIVE_F421 EXTRA_DEFINES="-DTELEM_ID=1"     # position 1, etc.
 `BOTDRIVE_id0.hex` … `BOTDRIVE_id3.hex`. Flash each to its corresponding ESC, no build needed.
 (If you rebuild instead, the helper script writes `obj/BOTDRIVE_id<N>.hex`.)
 
-Flash each generated `obj/BOTDRIVE_id<N>.hex` to its corresponding ESC. The flight controller
-maps them as `esc_index = uart_instance*4 + id` (one UART per 4‑in‑1 board).
+The flight controller maps each ESC as `esc_index = uart_instance*4 + id` (one UART per 4‑in‑1),
+so **the id you flash onto an ESC must match its physical position** or telemetry ids will collide.
+
+---
+
+## Flashing the hex onto the ESCs
+
+Both methods flash the same `firmware_out/BOTDRIVE_id<N>.hex` files. The ESC must already have the
+**AM32 bootloader** (AM32 ESCs ship with it). **Props off**, and the ESCs must be **powered from the
+battery** while flashing — the ESC MCU draws its power from the pack, not from the signal/USB line.
+
+### A) Through the flight controller — am32.ca + ArduPilot pass‑through  *(recommended for a 4‑in‑1)*
+
+Flash all four ESCs over the FC's USB cable, no soldering to ESC pads. The configurator talks to the
+FC over MAVLink; ArduPilot bridges to the ESC signal lines using the BLHeli **"4‑way" interface**.
+
+1. **Enable pass‑through in ArduPilot** (Mission Planner → Full Parameter List):
+   - `SERVO_BLH_MASK` = bitmask of your ESC output channels (outputs 1‑4 → `15`, 1‑8 → `255`,
+     1‑9 → `511`), **or** set `SERVO_BLH_AUTO = 1` to auto‑include all motor channels.
+   - Write params, reboot the FC.
+2. **Power the ESCs** (battery) and connect the **FC to the PC by USB**. Vehicle **disarmed**, and
+   **disconnect Mission Planner** so the COM port is free.
+3. Open **https://am32.ca** in Chrome/Edge (it uses WebSerial). Click **Connect**, pick the **FC's
+   COM port**. The configurator starts ArduPilot pass‑through and enumerates the ESCs on the motor
+   outputs (ESC 1, 2, 3, 4 …).
+4. For **each ESC**: select it → **Flash firmware** → **Select local file** → choose the matching
+   `firmware_out/BOTDRIVE_id<N>.hex` → **Flash**.
+   - Keep id ↔ position consistent, e.g. within one 4‑in‑1: motor‑output 1 → `id0`, 2 → `id1`,
+     3 → `id2`, 4 → `id3`.
+5. Repeat for each 4‑in‑1 board (the next group of motor outputs).
+6. Reconnect the **telemetry wire(s)**, reconnect Mission Planner, and confirm per‑motor RPM/voltage.
+   With `AP_ESC_TELEM_4IN1_DEBUG` on, the FC also prints once a second:
+   `4in1[0] ok=.. crc=.. ids=0x..`.
+
+**If the ESCs don't enumerate:** confirm `SERVO_BLH_MASK` includes those channels, the ESCs are
+powered, the FC is disarmed, and no other app is holding the COM port.
+
+### B) Direct USB‑serial linker (no FC) — one ESC at a time
+
+Connect an **AM32 USB linker** (or any 3.3 V USB‑UART) to the ESC's **signal + GND** pads. Open
+**https://am32.ca** → **Connect** (serial) → **Flash firmware** → **Select local file** →
+`BOTDRIVE_id<N>.hex`. Handy for bench‑flashing or recovering a single ESC.
 
 ---
 
